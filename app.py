@@ -7,17 +7,18 @@ import os
 # Initialize Flask app
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'your-secret-key-change-in-production')
+
+# Database configuration - works on both local and deployment
+import os
 basedir = os.path.abspath(os.path.dirname(__file__))
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or \
-    'sqlite:///' + os.path.join(basedir, 'spithub.db')
+database_path = os.path.join(basedir, 'spithub.db')
+
+app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{database_path}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
-    'pool_pre_ping': True,
-    'pool_recycle': 300,
-}
 
 # Initialize database
 db = SQLAlchemy(app)
+
 
 # ==================== MODELS ====================
 
@@ -1548,7 +1549,42 @@ def init_db():
 
 # ==================== RUN APPLICATION ====================
 
+# ==================== RUN APPLICATION ====================
+
+def create_tables():
+    """Create database tables and initialize data"""
+    with app.app_context():
+        db.create_all()
+        
+        # Add default committees if none exist
+        if Committee.query.count() == 0:
+            committees_data = [
+                {'name': 'Technical Committee', 'description': 'Manages all technical events and workshops'},
+                {'name': 'Cultural Committee', 'description': 'Organizes cultural events and festivals'},
+                {'name': 'Sports Committee', 'description': 'Coordinates sports activities and tournaments'},
+                {'name': 'Literary Committee', 'description': 'Handles literary events and publications'}
+            ]
+            
+            for comm_data in committees_data:
+                committee = Committee(**comm_data)
+                db.session.add(committee)
+            
+            db.session.commit()
+        
+        # Add default admin user if none exists
+        if not User.query.filter_by(email='admin@spithub.com').first():
+            admin = User(
+                name='Admin User',
+                email='admin@spithub.com',
+                password=generate_password_hash('admin123'),
+                user_type='admin'
+            )
+            db.session.add(admin)
+            db.session.commit()
+
+# Create tables when app starts
+create_tables()
+
 if __name__ == '__main__':
-    init_db()
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=False)
